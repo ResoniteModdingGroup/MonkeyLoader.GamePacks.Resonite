@@ -39,16 +39,8 @@ namespace MonkeyLoader.Resonite
             yield return new FeaturePatch<EngineInitialization>(PatchCompatibility.HookOnly);
         }
 
-        private static Task? _engineInitHooksTask;
-
         private static async Task EngineInitializedAsync()
         {
-            // Make sure the OnEngineInit hooks of ResoniteMonkeys are done
-            if (_engineInitHooksTask is not null)
-                await _engineInitHooksTask;
-            else
-                await RunEngineInitHooksAsync();
-
             // Run OnEngineReady hooks of ResoniteMonkeys
             SharedConfig.Initialize();
             await RunEngineReadyHooksAsync();
@@ -64,41 +56,31 @@ namespace MonkeyLoader.Resonite
         /// <see cref="Engine.Initialize"/> is compiled with .NET 11 runtime-async, so a postfix can't await
         /// anything. Instead, the hooks get injected into the method itself:
         /// <list type="bullet">
-        ///     <item>The EngineInit hooks are started before its first await,
-        ///     so they run alongside the rest of the Engine's initialization, as they did before.</item>
-        ///     <item>The Engine's initialization only completes after awaiting the EngineInit hooks
-        ///     and then running the EngineReady hooks.</item>
+        ///     <item>The EngineInit hooks are awaited after its first await (setting up the exception handler),
+        ///     so the rest of the Engine's initialization only continues once they're done.</item>
+        ///     <item>The Engine's initialization only completes after running the EngineReady hooks.</item>
         /// </list>
         /// </remarks>
         [HarmonyTranspiler]
         private static IEnumerable<CodeInstruction> InitializeTranspiler(IEnumerable<CodeInstruction> instructions)
         {
-            var startEngineInitHooksMethod = AccessTools.Method(typeof(EngineInitHook), nameof(StartEngineInitHooks));
+            var runEngineInitHooksMethod = AccessTools.Method(typeof(EngineInitHook), nameof(RunEngineInitHooksAsync));
             var engineInitializedMethod = AccessTools.Method(typeof(EngineInitHook), nameof(EngineInitializedAsync));
 
             var codes = instructions.ToList();
 
-            // The task to await is already on the stack, so the call doesn't interfere with it
+            // The first await is a statement of its own, so the evaluation stack is empty right after it
             var firstAwaitIndex = codes.FindIndex(instruction => instruction.Calls(RuntimeAsyncPatching.AwaitTaskMethod));
 
-            if (firstAwaitIndex < 0)
-            {
-                Logger.Warn(() => "Couldn't find the first await in Engine.Initialize - starting EngineInit hooks at the beginning instead!");
-                codes.Insert(0, new CodeInstruction(OpCodes.Call, startEngineInitHooksMethod));
-            }
-            else
-            {
-                codes.Insert(firstAwaitIndex, new CodeInstruction(OpCodes.Call, startEngineInitHooksMethod));
-            }
+            // await RunEngineInitHooksAsync();
+            codes.InsertRange(firstAwaitIndex + 1,
+            [
+                new CodeInstruction(OpCodes.Call, runEngineInitHooksMethod),
+                new CodeInstruction(OpCodes.Call, RuntimeAsyncPatching.AwaitTaskMethod)
+            ]);
 
             return RuntimeAsyncPatching.AwaitBeforeReturn(codes,
                 () => [new CodeInstruction(OpCodes.Call, engineInitializedMethod)]);
-        }
-
-        private static void StartEngineInitHooks()
-        {
-            // Run OnEngineInit hooks of ResoniteMonkeys
-            _engineInitHooksTask ??= RunEngineInitHooksAsync();
         }
 
         [HarmonyPrefix]

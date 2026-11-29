@@ -59,31 +59,25 @@ namespace MonkeyLoader.Resonite.UI.Facets
             }
         }
 
-        private static void DispatchFallbackBuilt(TemplateFacetPreset facetPreset)
+        private static void DispatchTemplateEvent(MethodBase original, TemplateFacetPreset facetPreset)
         {
             if (!Enabled)
                 return;
 
-            var eventData = new TemplateFacetPresetFallbackBuiltEvent(facetPreset);
-
-            Dispatch(eventData);
+            Dispatch(original.Name == nameof(TemplateFacetPreset.BuildFallback)
+                ? new TemplateFacetPresetFallbackBuiltEvent(facetPreset)
+                : new TemplateFacetPresetTemplateLoadedEvent(facetPreset));
         }
 
-        private static void DispatchTemplateLoaded(TemplateFacetPreset facetPreset)
-        {
-            if (!Enabled)
-                return;
-
-            var eventData = new TemplateFacetPresetTemplateLoadedEvent(facetPreset);
-
-            Dispatch(eventData);
-        }
-
-        private static IEnumerable<MethodBase> GetTemplateMethods(string name, bool runtimeAsync)
+        private static IEnumerable<MethodBase> GetTemplateMethods(bool runtimeAsync)
             => FacetPresetHelper.TemplateFacetPresetTypes
-                .Select(type => AccessTools.Method(type, name))
+                .SelectMany(static type => new[]
+                {
+                    AccessTools.Method(type, nameof(TemplateFacetPreset.BuildFallback)),
+                    AccessTools.Method(type, nameof(TemplateFacetPreset.OnLoaded))
+                })
                 .Where(method => method is not null && method.IsRuntimeAsync() == runtimeAsync)
-                .Distinct();
+                .DistinctBy(static method => method!.MethodHandle);
 
         // Some overrides are compiled with .NET 11 runtime-async and some just return a Task.
         // Runtime-async methods get a synchronous postfix that runs after the original has completed,
@@ -91,74 +85,34 @@ namespace MonkeyLoader.Resonite.UI.Facets
 
         [HarmonyPatch]
         [HarmonyPatchCategory(nameof(FacetPresetLoadedHook))]
-        private static class TemplateBuildFallbackPatch
+        private static class TemplateTaskPatch
         {
             [HarmonyPostfix]
-            private static async Task BuildFallbackPostfixAsync(Task __result, TemplateFacetPreset __instance)
+            private static async Task PostfixAsync(Task __result, TemplateFacetPreset __instance, MethodBase __originalMethod)
             {
                 await __result;
 
-                DispatchFallbackBuilt(__instance);
+                DispatchTemplateEvent(__originalMethod, __instance);
             }
 
-            // Skip the patch class when there are no matching overrides
-            private static bool Prepare()
-                => TargetMethods().Any();
-
             private static IEnumerable<MethodBase> TargetMethods()
-                => GetTemplateMethods(nameof(TemplateFacetPreset.BuildFallback), false);
+                => GetTemplateMethods(false);
         }
 
         [HarmonyPatch]
         [HarmonyPatchCategory(nameof(FacetPresetLoadedHook))]
-        private static class TemplateBuildFallbackRuntimeAsyncPatch
+        private static class TemplateRuntimeAsyncPatch
         {
             [HarmonyPostfix]
-            private static void BuildFallbackPostfix(TemplateFacetPreset __instance)
-                => DispatchFallbackBuilt(__instance);
+            private static void Postfix(TemplateFacetPreset __instance, MethodBase __originalMethod)
+                => DispatchTemplateEvent(__originalMethod, __instance);
 
-            // Skip the patch class when there are no matching overrides
+            // Skip the patch class when there are no runtime-async overrides
             private static bool Prepare()
                 => TargetMethods().Any();
 
             private static IEnumerable<MethodBase> TargetMethods()
-                => GetTemplateMethods(nameof(TemplateFacetPreset.BuildFallback), true);
-        }
-
-        [HarmonyPatch]
-        [HarmonyPatchCategory(nameof(FacetPresetLoadedHook))]
-        private static class TemplateOnLoadedPatch
-        {
-            [HarmonyPostfix]
-            private static async Task OnLoadedPostfixAsync(Task __result, TemplateFacetPreset __instance)
-            {
-                await __result;
-
-                DispatchTemplateLoaded(__instance);
-            }
-
-            // Skip the patch class when there are no matching overrides
-            private static bool Prepare()
-                => TargetMethods().Any();
-
-            private static IEnumerable<MethodBase> TargetMethods()
-                => GetTemplateMethods(nameof(TemplateFacetPreset.OnLoaded), false);
-        }
-
-        [HarmonyPatch]
-        [HarmonyPatchCategory(nameof(FacetPresetLoadedHook))]
-        private static class TemplateOnLoadedRuntimeAsyncPatch
-        {
-            [HarmonyPostfix]
-            private static void OnLoadedPostfix(TemplateFacetPreset __instance)
-                => DispatchTemplateLoaded(__instance);
-
-            // Skip the patch class when there are no matching overrides
-            private static bool Prepare()
-                => TargetMethods().Any();
-
-            private static IEnumerable<MethodBase> TargetMethods()
-                => GetTemplateMethods(nameof(TemplateFacetPreset.OnLoaded), true);
+                => GetTemplateMethods(true);
         }
     }
 }
