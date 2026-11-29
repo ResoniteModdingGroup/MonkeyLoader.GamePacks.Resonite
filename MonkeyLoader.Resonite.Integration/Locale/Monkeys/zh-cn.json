@@ -8,8 +8,6 @@
     "MonkeyLoader.GamePacks.Resonite.EngineInitHook.Name": "引擎初始化钩子",
     "MonkeyLoader.GamePacks.Resonite.EngineInitHook.Description": "在 FrooxEngine 准备就绪时以及关闭时调用 Resonite 猴子模块。",
 
-    "MonkeyLoader.GamePacks.Resonite.BrotliPatcher.Name": "Brotli 修复",
-    "MonkeyLoader.GamePacks.Resonite.BrotliPatcher.Description": "使 Brotli 库在正确的位置查找其原生 DLL。",
 
     "MonkeyLoader.GamePacks.Resonite.ConfigSectionSettingsItems.Name": "配置分区设置项",
     "MonkeyLoader.GamePacks.Resonite.ConfigSectionSettingsItems.Description": "为模组的配置分区生成数据源项。",

@@ -8,8 +8,6 @@
     "MonkeyLoader.GamePacks.Resonite.EngineInitHook.Name": "Engine Init Hook",
     "MonkeyLoader.GamePacks.Resonite.EngineInitHook.Description": "Calls Resonite Monkeys after FrooxEngine is ready and when it gets shut down.",
 
-    "MonkeyLoader.GamePacks.Resonite.BrotliPatcher.Name": "Brotli Fix",
-    "MonkeyLoader.GamePacks.Resonite.BrotliPatcher.Description": "Makes the Brotli library look for its native DLL in the right place.",
 
     "MonkeyLoader.GamePacks.Resonite.ConfigSectionSettingsItems.Name": "Config Section Settings Items",
     "MonkeyLoader.GamePacks.Resonite.ConfigSectionSettingsItems.Description": "Generates the data feed items for the config sections of the mods.",

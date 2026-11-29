@@ -17,7 +17,6 @@
     "MonkeyLoader.GamePacks.Resonite.DataFeedInjectors.SettingsDataFeed.Description": "SettingsDataFeedに要素を注入する処理を行います。 このインジェクターは無効にできません。 MonkeyLoader設定が利用可能であることを保証します。",
     "MonkeyLoader.GamePacks.Resonite.SettingsDataFeedInjector.Description": "設定にMonkeyLoaderカテゴリを追加します。",
 
-    "MonkeyLoader.GamePacks.Resonite.BrotliPatcher.Description": "BrotliライブラリがネイティブDLLを正しい場所で探すようにします。",
     "MonkeyLoader.GamePacks.Resonite.ConfigSectionSettingsItems.Description": "Monkeyの設定セクション用のデータフィードアイテムを生成します。",
     "MonkeyLoader.GamePacks.Resonite.DefaultBuildMemberEditorHandlers.Name": "DefaultBuildMemberEditorHandlers",
     "MonkeyLoader.GamePacks.Resonite.DefaultBuildMemberEditorHandlers.Description": "インスペクター用のデフォルトメンバーエディターを生成します。",
