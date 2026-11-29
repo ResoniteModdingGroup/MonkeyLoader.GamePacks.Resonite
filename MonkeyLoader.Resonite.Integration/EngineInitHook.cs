@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection.Emit;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -38,9 +39,16 @@ namespace MonkeyLoader.Resonite
             yield return new FeaturePatch<EngineInitialization>(PatchCompatibility.HookOnly);
         }
 
-        [HarmonyPostfix]
-        private static async Task InitializePostfixAsync()
+        private static Task? _engineInitHooksTask;
+
+        private static async Task EngineInitializedAsync()
         {
+            // Make sure the OnEngineInit hooks of ResoniteMonkeys are done
+            if (_engineInitHooksTask is not null)
+                await _engineInitHooksTask;
+            else
+                await RunEngineInitHooksAsync();
+
             // Run OnEngineReady hooks of ResoniteMonkeys
             SharedConfig.Initialize();
             await RunEngineReadyHooksAsync();
@@ -52,8 +60,49 @@ namespace MonkeyLoader.Resonite
             LoadProgressReporter.EngineReady();
         }
 
+        /// <remarks>
+        /// <see cref="Engine.Initialize"/> is compiled with .NET 11 runtime-async, so a postfix can't await
+        /// anything. Instead, the hooks get injected into the method itself:
+        /// <list type="bullet">
+        ///     <item>The EngineInit hooks are started before its first await,
+        ///     so they run alongside the rest of the Engine's initialization, as they did before.</item>
+        ///     <item>The Engine's initialization only completes after awaiting the EngineInit hooks
+        ///     and then running the EngineReady hooks.</item>
+        /// </list>
+        /// </remarks>
+        [HarmonyTranspiler]
+        private static IEnumerable<CodeInstruction> InitializeTranspiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var startEngineInitHooksMethod = AccessTools.Method(typeof(EngineInitHook), nameof(StartEngineInitHooks));
+            var engineInitializedMethod = AccessTools.Method(typeof(EngineInitHook), nameof(EngineInitializedAsync));
+
+            var codes = instructions.ToList();
+
+            // The task to await is already on the stack, so the call doesn't interfere with it
+            var firstAwaitIndex = codes.FindIndex(instruction => instruction.Calls(RuntimeAsyncPatching.AwaitTaskMethod));
+
+            if (firstAwaitIndex < 0)
+            {
+                Logger.Warn(() => "Couldn't find the first await in Engine.Initialize - starting EngineInit hooks at the beginning instead!");
+                codes.Insert(0, new CodeInstruction(OpCodes.Call, startEngineInitHooksMethod));
+            }
+            else
+            {
+                codes.Insert(firstAwaitIndex, new CodeInstruction(OpCodes.Call, startEngineInitHooksMethod));
+            }
+
+            return RuntimeAsyncPatching.AwaitBeforeReturn(codes,
+                () => [new CodeInstruction(OpCodes.Call, engineInitializedMethod)]);
+        }
+
+        private static void StartEngineInitHooks()
+        {
+            // Run OnEngineInit hooks of ResoniteMonkeys
+            _engineInitHooksTask ??= RunEngineInitHooksAsync();
+        }
+
         [HarmonyPrefix]
-        private static async Task InitializePrefix(Engine __instance)
+        private static void InitializePrefix(Engine __instance)
         {
             Logger.Info(() => "Engine started initializing! Adding shutdown hooks and executing EngineInit hooks on ResoniteMonkeys!");
 
@@ -64,9 +113,6 @@ namespace MonkeyLoader.Resonite
 
             // We add a total of 5 phases - this must match the real count
             LoadProgressReporter.AddFixedPhases(5);
-
-            // Run OnEngineInit hooks of ResoniteMonkeys
-            await RunEngineInitHooksAsync();
         }
 
         private static void LateRunEngineHooks(MonkeyLoader loader, IEnumerable<Mod> mods)

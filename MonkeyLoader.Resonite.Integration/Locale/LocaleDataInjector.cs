@@ -28,36 +28,63 @@ namespace MonkeyLoader.Resonite.Locale
             }
         }
 
-        [HarmonyTranspiler]
-        private static IEnumerable<CodeInstruction> LoadTargetVariantMoveNextTranspiler(IEnumerable<CodeInstruction> instructions)
-        {
-            var onLoadStateChangeMethod = AccessTools.Method(typeof(Asset), nameof(Asset.OnLoadStateChanged));
-
-            foreach (var instruction in instructions)
-            {
-                if (instruction.Calls(onLoadStateChangeMethod))
-                    yield return new CodeInstruction(OpCodes.Pop);
-                else
-                    yield return instruction;
-            }
-        }
-
-        [HarmonyPostfix]
-        private static async Task LoadTargetVariantPostfixAsync(LocaleResource __instance, LocaleVariantDescriptor variant, bool __state)
+        private static async Task LoadModLocalesAsync(LocaleResource localeResource, LocaleVariantDescriptor variant, bool hadData)
         {
             var localeCodes = new List<string>();
             localeCodes.AddUnique(variant.LocaleCode);
             localeCodes.AddUnique(Elements.Assets.LocaleResource.GetMainLanguage(variant.LocaleCode));
             localeCodes.AddUnique(LocaleExtensions.FallbackLocaleCode);
 
-            await LoadLocalesAsync(__instance.Data, localeCodes);
+            await LoadLocalesAsync(localeResource.Data, localeCodes);
 
-            if (__state)
-                __instance.OnLoadStateChanged();
+            if (hadData)
+                localeResource.OnLoadStateChanged();
         }
 
-        [HarmonyPrefix]
-        private static void LoadTargetVariantPrefix(LocaleResource __instance, out bool __state)
-            => __state = __instance.Data != null;
+        /// <remarks>
+        /// <see cref="LocaleResource.LoadTargetVariant"/> is compiled with .NET 11 runtime-async,
+        /// so the mod locale loading has to be awaited inside of the method itself:
+        /// <list type="bullet">
+        ///     <item>Remember whether the resource had data at the start.</item>
+        ///     <item>Remove the vanilla <see cref="Asset.OnLoadStateChanged"/> call.</item>
+        ///     <item>Await loading the mod locales before returning, which triggers the load state change.</item>
+        /// </list>
+        /// </remarks>
+        [HarmonyTranspiler]
+        private static IEnumerable<CodeInstruction> LoadTargetVariantTranspiler(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+        {
+            var onLoadStateChangeMethod = AccessTools.Method(typeof(Asset), nameof(Asset.OnLoadStateChanged));
+            var getDataMethod = AccessTools.PropertyGetter(typeof(LocaleResource), nameof(LocaleResource.Data));
+            var loadModLocalesMethod = AccessTools.Method(typeof(LocaleDataInjector), nameof(LoadModLocalesAsync));
+
+            var hadDataLocal = generator.DeclareLocal(typeof(bool));
+
+            IEnumerable<CodeInstruction> GetInstructions()
+            {
+                // hadData = this.Data != null;
+                yield return new CodeInstruction(OpCodes.Ldarg_0);
+                yield return new CodeInstruction(OpCodes.Call, getDataMethod);
+                yield return new CodeInstruction(OpCodes.Ldnull);
+                yield return new CodeInstruction(OpCodes.Cgt_Un);
+                yield return new CodeInstruction(OpCodes.Stloc, hadDataLocal);
+
+                foreach (var instruction in instructions)
+                {
+                    if (instruction.Calls(onLoadStateChangeMethod))
+                        yield return new CodeInstruction(OpCodes.Pop).MoveLabelsFrom(instruction).MoveBlocksFrom(instruction);
+                    else
+                        yield return instruction;
+                }
+            }
+
+            // await LoadModLocalesAsync(this, variant, hadData);
+            return RuntimeAsyncPatching.AwaitBeforeReturn(GetInstructions(), () =>
+            [
+                new CodeInstruction(OpCodes.Ldarg_0),
+                new CodeInstruction(OpCodes.Ldarg_1),
+                new CodeInstruction(OpCodes.Ldloc, hadDataLocal),
+                new CodeInstruction(OpCodes.Call, loadModLocalesMethod)
+            ]);
+        }
     }
 }
