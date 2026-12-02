@@ -5,19 +5,13 @@ using MonkeyLoader.Patching;
 using MonkeyLoader.Resonite.Configuration;
 using MonkeyLoader.Resonite.DataFeeds;
 using MonkeyLoader.Resonite.Features.FrooxEngine;
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace MonkeyLoader.Resonite
 {
     // TODO: Add an event after InitializePostfixAsync is done?
+    [HarmonyPatch(typeof(Engine))]
     [HarmonyPatchCategory(nameof(EngineInitHook))]
-    [HarmonyPatch(typeof(Engine), nameof(Engine.Initialize))]
     internal sealed class EngineInitHook : ConfiguredMonkey<EngineInitHook, LoadingConfig>
     {
         private static IResoniteMonkeyInternal[] ResoniteMonkeys
@@ -38,7 +32,6 @@ namespace MonkeyLoader.Resonite
             yield return new FeaturePatch<EngineInitialization>(PatchCompatibility.HookOnly);
         }
 
-        [HarmonyPostfix]
         private static async Task InitializePostfixAsync()
         {
             // Run OnEngineReady hooks of ResoniteMonkeys
@@ -52,15 +45,16 @@ namespace MonkeyLoader.Resonite
             LoadProgressReporter.EngineReady();
         }
 
-        [HarmonyPrefix]
-        private static async Task InitializePrefix(Engine __instance)
+        private static async Task InitializeRenderSystemPostfixAsync()
         {
+            // Hooking after InitializeRenderSystem now, as that seems like a useful thing to have in place
+            // and is likely where the code was running before too, since that method doesn't actually use await itself.
             Logger.Info(() => "Engine started initializing! Adding shutdown hooks and executing EngineInit hooks on ResoniteMonkeys!");
 
             Mod.Loader.Logging.Controller.Handler += ResoniteLoggingHandler.Instance;
 
-            __instance.OnShutdownRequest += OnEngineShutdownRequested;
-            __instance.OnShutdown += OnEngineShutdown;
+            Engine.Current.OnShutdownRequest += OnEngineShutdownRequested;
+            Engine.Current.OnShutdown += OnEngineShutdown;
 
             // We add a total of 5 phases - this must match the real count
             LoadProgressReporter.AddFixedPhases(5);
@@ -68,6 +62,16 @@ namespace MonkeyLoader.Resonite
             // Run OnEngineInit hooks of ResoniteMonkeys
             await RunEngineInitHooksAsync();
         }
+
+        [HarmonyTranspiler]
+        [HarmonyPatch(nameof(Engine.InitializeRenderSystem))]
+        private static IEnumerable<CodeInstruction> InitializeRenderSystemTranspiler(IEnumerable<CodeInstruction> instructions)
+            => instructions.AwaitBeforeReturn(InitializeRenderSystemPostfixAsync);
+
+        [HarmonyTranspiler]
+        [HarmonyPatch(nameof(Engine.Initialize))]
+        private static IEnumerable<CodeInstruction> InitializeTranspiler(IEnumerable<CodeInstruction> instructions)
+            => instructions.AwaitBeforeReturn(InitializePostfixAsync);
 
         private static void LateRunEngineHooks(MonkeyLoader loader, IEnumerable<Mod> mods)
         {

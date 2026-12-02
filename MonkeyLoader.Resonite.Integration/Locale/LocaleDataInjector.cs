@@ -1,15 +1,8 @@
 ﻿using Elements.Core;
 using FrooxEngine;
 using HarmonyLib;
-using MonkeyLoader.Meta;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Reflection;
 using System.Reflection.Emit;
-using System.Threading.Tasks;
+using System.Runtime.CompilerServices;
 
 namespace MonkeyLoader.Resonite.Locale
 {
@@ -28,8 +21,31 @@ namespace MonkeyLoader.Resonite.Locale
             }
         }
 
+        [HarmonyPostfix]
+        private static void LoadTargetVariantPostfixAsync(LocaleResource __instance, LocaleVariantDescriptor variant, bool __state)
+        {
+            async Task Postfix()
+            {
+                var localeCodes = new List<string>();
+                localeCodes.AddUnique(variant.LocaleCode);
+                localeCodes.AddUnique(Elements.Assets.LocaleResource.GetMainLanguage(variant.LocaleCode));
+                localeCodes.AddUnique(LocaleExtensions.FallbackLocaleCode);
+
+                await LoadLocalesAsync(__instance.Data, localeCodes);
+
+                if (__state)
+                    __instance.OnLoadStateChanged();
+            }
+
+            AsyncHelpers.Await(Postfix());
+        }
+
+        [HarmonyPrefix]
+        private static void LoadTargetVariantPrefix(LocaleResource __instance, out bool __state)
+            => __state = __instance.Data != null;
+
         [HarmonyTranspiler]
-        private static IEnumerable<CodeInstruction> LoadTargetVariantMoveNextTranspiler(IEnumerable<CodeInstruction> instructions)
+        private static IEnumerable<CodeInstruction> LoadTargetVariantTranspiler(IEnumerable<CodeInstruction> instructions)
         {
             var onLoadStateChangeMethod = AccessTools.Method(typeof(Asset), nameof(Asset.OnLoadStateChanged));
 
@@ -41,23 +57,5 @@ namespace MonkeyLoader.Resonite.Locale
                     yield return instruction;
             }
         }
-
-        [HarmonyPostfix]
-        private static async Task LoadTargetVariantPostfixAsync(LocaleResource __instance, LocaleVariantDescriptor variant, bool __state)
-        {
-            var localeCodes = new List<string>();
-            localeCodes.AddUnique(variant.LocaleCode);
-            localeCodes.AddUnique(Elements.Assets.LocaleResource.GetMainLanguage(variant.LocaleCode));
-            localeCodes.AddUnique(LocaleExtensions.FallbackLocaleCode);
-
-            await LoadLocalesAsync(__instance.Data, localeCodes);
-
-            if (__state)
-                __instance.OnLoadStateChanged();
-        }
-
-        [HarmonyPrefix]
-        private static void LoadTargetVariantPrefix(LocaleResource __instance, out bool __state)
-            => __state = __instance.Data != null;
     }
 }

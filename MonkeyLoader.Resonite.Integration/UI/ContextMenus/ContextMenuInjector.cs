@@ -23,22 +23,18 @@ namespace MonkeyLoader.Resonite.UI.ContextMenus
             return base.OnLoaded();
         }
 
-        [HarmonyPrefix]
-        private static void OpenContextMenuPrefix(out GrabbableInfo __state)
-            => __state = InteractionHandlerContextMenuInjector.GetLastDroppedGrabbables(TimeSpan.FromMilliseconds(250));
-
         [HarmonyPostfix]
-        private static async Task<ContextMenu?> OpenContextMenuPostfixAsync(ContextMenu? __result, GrabbableInfo __state)
+        private static void OpenContextMenuPostfixAsync(ContextMenu? __result, GrabbableInfo __state)
         {
-            if (__result is null)
-                return null;
+            var contextMenu = __result;
+
+            if (contextMenu is null)
+                return;
 
             // RunSynchronously to add items after the vanilla implementation
-
-#pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-            __result.RunSynchronouslyAsync(async () =>
+            contextMenu.RunSynchronouslyAsync(async () =>
             {
-                var eventData = ContextMenuItemsGenerationEvent.CreateFor(__result, __state);
+                var eventData = ContextMenuItemsGenerationEvent.CreateFor(contextMenu, __state);
                 Logger.Info(() => $"Dispatching CM event: {eventData.GetType().CompactDescription()}");
 
                 // ContextMenuItemsGenerationEvent is a SubscribableBaseEvent and will trigger derived handlers
@@ -62,9 +58,10 @@ namespace MonkeyLoader.Resonite.UI.ContextMenus
                 Logger.Debug(() => "Dropped delegates:");
                 Logger.Debug(eventData.LastDroppedGrabbables.UntypedDelegates.Select(del => $"{del.Method.CompactDescription()} on {(del.Target as IWorldElement).GetReferenceLabel()}"));
             });
-#pragma warning restore CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
-
-            return __result;
         }
+
+        [HarmonyPrefix]
+        private static void OpenContextMenuPrefix(out GrabbableInfo __state)
+            => __state = InteractionHandlerContextMenuInjector.GetLastDroppedGrabbables(TimeSpan.FromMilliseconds(250));
     }
 }

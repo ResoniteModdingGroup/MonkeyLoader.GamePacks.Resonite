@@ -41,8 +41,10 @@ namespace MonkeyLoader.Resonite.UI.ContextMenus
         /// <summary>
         /// Gets the <see cref="FrooxEngine.InteractionHandler"/> that the <see cref="ContextMenu">ContextMenu</see> may be being summoned for.
         /// </summary>
-        /// <value><see langword="null"/> if the <see cref="ContextMenu">ContextMenu</see> isn't being summoned by an
+        /// <value>
+        /// <see langword="null"/> if the <see cref="ContextMenu">ContextMenu</see> isn't being summoned by an
         /// <see cref="FrooxEngine.InteractionHandler"/>; otherwise, the summoning handler.
+        /// </value>
         public InteractionHandler? InteractionHandler => Summoner as InteractionHandler;
 
         /// <summary>

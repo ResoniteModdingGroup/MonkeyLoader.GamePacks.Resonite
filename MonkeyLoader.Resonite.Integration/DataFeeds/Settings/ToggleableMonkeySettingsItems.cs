@@ -1,13 +1,6 @@
 ﻿using EnumerableToolkit;
 using FrooxEngine;
 using MonkeyLoader.Meta;
-using MonkeyLoader.Patching;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace MonkeyLoader.Resonite.DataFeeds.Settings
 {
@@ -25,7 +18,7 @@ namespace MonkeyLoader.Resonite.DataFeeds.Settings
             if (path.Count >= 3 && path[2] is not SettingsHelpers.MonkeyToggles)
                 return current;
 
-            if (path.Count == 4 && path[2] is not SettingsHelpers.Monkeys or SettingsHelpers.EarlyMonkeys)
+            if (path.Count == 4 && path[2] is not SettingsHelpers.Monkeys and not SettingsHelpers.EarlyMonkeys)
                 return current;
 
             // Format: MonkeyLoader / modId / [page]
